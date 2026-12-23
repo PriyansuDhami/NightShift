@@ -1,19 +1,18 @@
-import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { runNightShift } from "./workflow.js";
 import { createRepairWorker } from "./repair.js";
 import { createSonarScanner } from "./sonar.js";
+import { runGit } from "./git.js";
 
-const execFileAsync = promisify(execFile);
 const HELP = `NightShift\n\nUsage: nightshift --scan [--run-dir DIR] | nightshift --help\n\nRequired environment: NIGHTSHIFT_REPOSITORY, SONAR_PROJECT_KEY\nOptional: SONAR_READ_TOKEN, NIGHTSHIFT_TIRION_PATH, NIGHTSHIFT_TIRION_PROVIDER_PROFILE, NIGHTSHIFT_TIRION_MODEL\n`;
 
 async function git(args: string[]): Promise<string> {
   try {
-    const { stdout } = await execFileAsync("git", args, { timeout: 10_000, maxBuffer: 16_384, encoding: "utf8" });
-    return stdout.trim();
+    const stdout = await runGit(args, { timeout: 10_000, maxBuffer: 16_384 });
+    return stdout.toString("utf8").trim();
   } catch {
     throw new Error("Unable to read the current Git checkout and origin.");
   }
@@ -50,9 +49,16 @@ export async function main(argv = process.argv.slice(2), env = process.env): Pro
   const runDir = resolve(options.runDir ?? join(repoRoot, "runs", randomUUID()));
   const scanner = createSonarScanner();
   const repair = createRepairWorker({ repoRoot, revision: head, tirionPath: env.NIGHTSHIFT_TIRION_PATH, providerProfile: env.NIGHTSHIFT_TIRION_PROVIDER_PROFILE, model: env.NIGHTSHIFT_TIRION_MODEL });
+  const sharedRepairDir = env.NIGHTSHIFT_SHARED_REPAIR_DIR;
   const output = await runNightShift({ projectKey, repository, head }, runDir, {
     scan: () => scanner({ projectKey, token: env.SONAR_READ_TOKEN }),
-    repair: (issue, directory) => repair(issue, directory),
+    repair: async (issue, directory) => {
+      if (!sharedRepairDir) return repair(issue, directory);
+      const identity = createHash("sha256").update(JSON.stringify([repository, projectKey, head, issue.key])).digest("hex");
+      const repairDir = resolve(sharedRepairDir, identity);
+      await mkdir(repairDir, { recursive: true });
+      return repair(issue, repairDir);
+    },
     verify: async ({ scan, repair: candidate }) => {
       if (scan.status === "idle") return { status: "idle", reason: scan.reason ?? "No eligible issue." };
       if (candidate?.status === "candidate") return { status: "review-ready", reason: "Candidate passed local scope and syntax checks." };

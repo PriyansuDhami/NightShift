@@ -55,6 +55,8 @@ function buildWorkflow(deps: WorkflowDependencies, runDir: string) {
   });
   const repair = tool({
     name: "repair", description: "Delegate one scoped edit to Tirion.", inputSchema: objectSchema,
+    // The repair worker claims a local directory before invoking Tirion and reuses its durable receipt.
+    annotations: { idempotent: true },
     execute: async (input): Promise<Handoff> => {
       const scan = input as SonarScanResult;
       const issue = scan.status === "eligible" ? scan.issues[0] : undefined;
