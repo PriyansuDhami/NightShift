@@ -1,25 +1,25 @@
-import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { main } from "../dist/src/index.js";
+import { runGit } from "../dist/src/git.js";
+import { createRunDirectory } from "./run-directory.mjs";
 
 const args = process.argv.slice(2);
 const mode = args[0];
-if ((mode !== "--six-hours" && mode !== "--smoke") || args.length !== 2) {
-  throw new Error("Usage: node scripts/unattended.mjs (--six-hours|--smoke) RUN_DIR");
+if ((mode !== "--six-hours" && mode !== "--smoke") || args.length !== 1) {
+  throw new Error("Usage: node scripts/unattended.mjs (--six-hours|--smoke)");
 }
 const smoke = mode === "--smoke";
 const durationMs = smoke ? 8_000 : 6 * 60 * 60 * 1000;
 const intervalMs = smoke ? 3_000 : 15 * 60 * 1000;
 const heartbeatMs = smoke ? 1_000 : 60_000;
-const runDir = resolve(args[1]);
-await mkdir(runDir, { recursive: false });
+const runDir = await createRunDirectory("unattended");
 const log = join(runDir, "run.jsonl");
-const gitHead = () => execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 }).trim();
-const head = gitHead();
+const gitHead = async () => (await runGit(["rev-parse", "HEAD"], { timeout: 10_000 })).toString("utf8").trim();
+const head = await gitHead();
 const startedAt = new Date().toISOString();
 const started = performance.now();
 const elapsed = () => Math.floor(performance.now() - started);
@@ -63,7 +63,7 @@ try {
     logEvent("cycle.started", { cycle });
     counts.cycles += 1;
     try {
-      if (gitHead() !== head) throw new Error("Git commit changed during run.");
+      if (await gitHead() !== head) throw new Error("Git commit changed during run.");
       const code = await main(["--scan", "--run-dir", dir], env);
       const record = JSON.parse(await readFile(join(dir, "result.json"), "utf8"));
       if (code !== 0) {

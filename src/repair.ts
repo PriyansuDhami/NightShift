@@ -1,12 +1,10 @@
-import { execFile } from "node:child_process";
 import { lstat, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { promisify } from "node:util";
 import ts from "typescript";
 import { CommandSubagentRunner, createShellSubagentProfile, LocalSandbox } from "@future-agi/omega-core";
 import { isRepairableSourcePath, type SonarIssue } from "./sonar.js";
+import { runGit } from "./git.js";
 
-const execFileAsync = promisify(execFile);
 const MAX_FILE_BYTES = 256 * 1024;
 const TIMEOUT_MS = 120_000;
 
@@ -31,15 +29,14 @@ type RepairOptions = {
 
 async function readTrackedSource(options: RepairOptions, path: string): Promise<Buffer> {
   const { repoRoot: cwd, revision } = options;
-  const { stdout } = await execFileAsync("git", ["ls-tree", revision, "--", path], {
-    cwd, timeout: 10_000, maxBuffer: 8192, encoding: "utf8",
+  const stdout = await runGit(["ls-tree", revision, "--", path], {
+    cwd, timeout: 10_000, maxBuffer: 8192,
   });
-  const match = /^(?:100644|100755) blob ([0-9a-f]{40,64})\t(.+)$/u.exec(stdout.trim());
+  const match = /^(?:100644|100755) blob ([0-9a-f]{40,64})\t(.+)$/u.exec(stdout.toString("utf8").trim());
   if (!match || match[2] !== path) throw new Error("Issue target is not a regular tracked TypeScript file.");
-  const { stdout: blob } = await execFileAsync("git", ["cat-file", "blob", match[1]], {
-    cwd, timeout: 10_000, maxBuffer: MAX_FILE_BYTES, encoding: "buffer",
+  return runGit(["cat-file", "blob", match[1]], {
+    cwd, timeout: 10_000, maxBuffer: MAX_FILE_BYTES,
   });
-  return blob;
 }
 
 function validateEdit(original: Buffer, candidate: Buffer, line: number): string | undefined {

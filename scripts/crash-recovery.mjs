@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync, fork } from "node:child_process";
+import { fork } from "node:child_process";
 import { once } from "node:events";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { resolve, join } from "node:path";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { runGit } from "../dist/src/git.js";
+import { createRunDirectory, recoveryCaseDirectory } from "./run-directory.mjs";
 import { createRepairWorker } from "../dist/src/repair.js";
 import { runNightShift } from "../dist/src/workflow.js";
 
@@ -21,13 +23,17 @@ async function note(dir, event, data = {}) {
   }) + "\n");
 }
 
-function git(cwd, args) {
-  return execFileSync("git", args, { cwd, encoding: "utf8", timeout: 10_000 }).trim();
+async function git(cwd, args) {
+  const stdout = await runGit(args, { cwd, timeout: 10_000 });
+  return stdout.toString("utf8").trim();
 }
 
-async function childWork(dir, interruption) {
+async function childWork(interruption) {
+  assert(process.send, "The recovery child requires an IPC channel.");
+  assert(["after-checkpoint", "receipt-before-checkpoint", "resume"].includes(interruption), "Invalid recovery child mode.");
+  const dir = await recoveryCaseDirectory();
   const fixture = join(dir, "fixture");
-  const head = git(fixture, ["rev-parse", "HEAD"]);
+  const head = await git(fixture, ["rev-parse", "HEAD"]);
   const runDir = join(dir, "workflow");
   const worker = createRepairWorker({
     repoRoot: fixture, revision: head, tirionPath: process.env.NIGHTSHIFT_TIRION_PATH,
@@ -69,13 +75,13 @@ async function childWork(dir, interruption) {
 async function runCase(root, interruption) {
   const dir = join(root, interruption);
   const fixture = join(dir, "fixture");
-    await mkdir(join(fixture, "src"), { recursive: true });
-    await writeFile(join(fixture, "src", "name.ts"), initial, { flag: "wx" });
-    git(fixture, ["init", "--initial-branch=main"]);
-    git(fixture, ["add", "--", "src/name.ts"]);
-    git(fixture, ["-c", "user.name=NightShift", "-c", "user.email=nightshift@localhost", "commit", "-m", "Add recovery test fixture"]);
-  const spawnWorker = (boundary) => fork(script, ["--child", dir, boundary], {
-    stdio: ["ignore", "inherit", "inherit", "ipc"], env: { ...process.env, OMEGA_HOME: join(root, "omega-home") },
+  await mkdir(join(fixture, "src"), { recursive: true });
+  await writeFile(join(fixture, "src", "name.ts"), initial, { flag: "wx" });
+  await git(fixture, ["init", "--initial-branch=main"]);
+  await git(fixture, ["add", "--", "src/name.ts"]);
+  await git(fixture, ["-c", "user.name=NightShift", "-c", "user.email=nightshift@localhost", "commit", "-m", "Add recovery test fixture"]);
+  const spawnWorker = (boundary) => fork(script, ["--child", boundary], {
+    cwd: dir, stdio: ["ignore", "inherit", "inherit", "ipc"], env: { ...process.env, OMEGA_HOME: join(root, "omega-home") },
   });
   const first = spawnWorker(interruption);
   const firstExit = once(first, "exit");
@@ -118,11 +124,12 @@ async function runCase(root, interruption) {
 }
 
 if (process.argv[2] === "--child") {
-  await childWork(process.argv[3], process.argv[4]);
+  if (process.argv.length !== 4) throw new Error("Usage: node scripts/crash-recovery.mjs --child MODE");
+  await childWork(process.argv[3]);
 } else {
+  if (process.argv.length !== 2) throw new Error("Usage: node scripts/crash-recovery.mjs");
   assert(process.env.NIGHTSHIFT_TIRION_PATH, "Set NIGHTSHIFT_TIRION_PATH to the installed CLI.");
-  const root = resolve(process.argv[2] ?? join("runs", `recovery-${Date.now()}`));
-  await mkdir(root, { recursive: true });
+  const root = await createRunDirectory("recovery");
   for (const boundary of ["after-checkpoint", "receipt-before-checkpoint"]) await runCase(root, boundary);
   console.log(`Evidence: ${root}`);
 }

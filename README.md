@@ -40,19 +40,19 @@ Set `NIGHTSHIFT_TIRION_PATH` to an absolute CLI path to enable repairs. Set `NIG
 
 ## Recovery and unattended run
 
-Build the project, then set `NIGHTSHIFT_TIRION_PATH` and a working Tirion model configuration to run the recovery demonstration. The harness creates disposable Git fixtures. It kills only the child processes it starts, restarts each workflow, and verifies that completed work is reused. The two crash points are after Omega saves a checkpoint and after Tirion saves its repair receipt but before Omega saves the next checkpoint.
+Build the project, then set `NIGHTSHIFT_TIRION_PATH` and a working Tirion model configuration to run the recovery demonstration. The runner requires a standard Git installation (Windows: `C:\Program Files\Git\cmd\git.exe`; Linux/macOS: `/usr/bin/git`). The harness creates disposable Git fixtures. It kills only the child processes it starts, restarts each workflow, and verifies that completed work is reused. The two crash points are after Omega saves a checkpoint and after Tirion saves its repair receipt but before Omega saves the next checkpoint.
 
 ```powershell
-node.exe scripts/crash-recovery.mjs runs/recovery-demo
+node.exe scripts/crash-recovery.mjs
 ```
 
-With the same repository and SonarQube variables as the live scan, run this on a Windows host that will stay awake. The runner scans every 15 minutes, records a heartbeat every minute, and shares repair receipts across cycles. An empty scan is logged as idle. Use a new output directory for each invocation.
+With the same repository and SonarQube variables as the live scan, run this on a Windows host that will stay awake. The runner scans every 15 minutes, records a heartbeat every minute, and shares repair receipts across cycles. An empty scan is logged as idle. Each invocation creates its own output directory.
 
 ```powershell
-node.exe scripts/unattended.mjs --six-hours runs/unattended-demo
+node.exe scripts/unattended.mjs --six-hours
 ```
 
-`--smoke` runs an eight-second launcher check. A completed unattended run writes `run.jsonl`, `summary.json`, and `morning-report.md` alongside the individual cycle directories. A long heartbeat gap or missed scan slot prevents the local runner from marking the six-hour run continuous.
+`--smoke` runs an eight-second launcher check. A completed unattended run writes generated output under `runs/unattended-run-*`: `run.jsonl`, `summary.json`, and `morning-report.md` alongside the individual cycle directories. Recovery output is generated under `runs/recovery-run-*`. A long heartbeat gap or missed scan slot prevents the local runner from marking the six-hour run continuous.
 
 ## Demonstration evidence
 
