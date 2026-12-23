@@ -52,7 +52,7 @@ function validateEdit(original: Buffer, candidate: Buffer, line: number): string
 
   const oldLine = before[line - 1];
   const newLine = after[line - 1];
-  const assertions = oldLine ? [...oldLine.matchAll(/\s+as\s+[A-Za-z_$][\w$.]*/gu)] : [];
+  const assertions = oldLine ? [...oldLine.matchAll(/(?<=\S)\s+as\s+[A-Za-z_$][\w$.]*/gu)] : [];
   const onlyRemovesAssertion = assertions.some(({ index, 0: assertion }) =>
     oldLine.slice(0, index) + oldLine.slice(index + assertion.length) === newLine);
   if (!onlyRemovesAssertion) return "Candidate must only remove one simple type assertion.";
