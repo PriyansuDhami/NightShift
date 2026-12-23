@@ -1,0 +1,16 @@
+{
+  "mode": "--six-hours",
+  "startedAt": "2026-12-23T05:06:08.815Z",
+  "finishedAt": "2026-12-23T11:06:08.829Z",
+  "elapsedMs": 21600012,
+  "head": "2aeb290e57e5c6de9dbe33b155b305f12dd10a7c",
+  "continuous": true,
+  "verifiedSixHours": true,
+  "longestHeartbeatGapMs": 60029,
+  "cycles": 24,
+  "idle": 23,
+  "withFindings": 0,
+  "failed": 1,
+  "skippedSlots": 0,
+  "uniqueRepairCandidates": 0
+}

@@ -1,0 +1,7 @@
+{"timestamp":"2026-12-23T05:04:29.780Z","event":"fixture-scan","pid":28356}
+{"timestamp":"2026-12-23T05:04:29.787Z","event":"repair-worker-requested","pid":28356}
+{"timestamp":"2026-12-23T05:04:47.683Z","event":"crash-boundary","boundary":"after-checkpoint","pid":28356}
+{"timestamp":"2026-12-23T05:04:47.706Z","event":"process-killed","pid":28356,"exitCode":null,"signal":"SIGKILL"}
+{"timestamp":"2026-12-23T05:04:47.712Z","event":"process-restarted","pid":14952}
+{"timestamp":"2026-12-23T05:04:49.315Z","event":"verify-called","pid":14952}
+{"timestamp":"2026-12-23T05:04:49.368Z","event":"recovery-verified","scans":1,"repairRequests":1,"reusedReceipts":0,"verifications":1}
