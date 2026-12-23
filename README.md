@@ -1,21 +1,21 @@
 # NightShift
 
-NightShift is a TypeScript scaffold for an overnight maintenance workflow. The current CLI reports scaffold readiness and exits.
+NightShift uses Omega to run a maintenance pass, find a low-risk TypeScript issue in SonarQube Cloud, and ask Tirion to draft a fix for review.
 
-## Planned flow
+## Workflow
 
-- **Scanner** finds low-risk maintainability issues reported by SonarQube Cloud.
-- **Repair** delegates one scoped change to Tirion in an isolated Git worktree.
-- **Verification** runs tests and checks the SonarQube quality gate for the candidate commit before handing the pull request to a human reviewer.
-- **Morning report** summarizes repairs, verification evidence, and outstanding reviews.
+- **Scan** reads the first page of open code smells for the configured SonarQube Cloud project. It admits `typescript:S4325` on tracked source files under `src/`.
+- **Repair** uses Omega's CLI worker to give Tirion a scratch copy of one file from the recorded Git commit.
+- **Verify** checks that the candidate removes one simple type assertion from the reported line and passes a TypeScript syntax check. Reviewers can compare the two files before application tests or a SonarQube scan of the candidate.
+- **Report** writes `morning-report.md`, `result.json`, and `events.jsonl` in the run directory. Omega stores checkpoints and a tool journal alongside them.
 
-Omega is installed as a dependency. Agent execution, checkpoint recovery, and live integrations are planned. The `.env.example` file documents placeholders for that phase.
+Reuse the same run directory with the same repository, SonarQube project, and Git commit to recover from saved state. A completed run is reused. An interrupted repair may require manual inspection if its outcome is ambiguous.
+
+## Commands and configuration
 
 ![A laptop on an overnight desk beside a morning workspace with an illustrative report on screen](docs/images/nightshift-concepts.png)
 
 *Generated concept photos showing overnight maintenance on the left and the morning handoff on the right.*
-
-## Requirements and commands
 
 Use Node 22.18 or later. In Windows PowerShell, install the locked dependencies and run the local checks.
 
@@ -25,7 +25,19 @@ npm.cmd run build
 npm.cmd run typecheck
 npm.cmd run lint
 npm.cmd test
-npm.cmd start
+npm.cmd start -- --help
 ```
 
-Tirion authored the TypeScript scaffold. Codex coordinated the build and verified it locally.
+Run a live scan from the GitHub checkout.
+
+```powershell
+$env:NIGHTSHIFT_REPOSITORY = 'PriyansuDhami/NightShift'
+$env:SONAR_PROJECT_KEY = 'PriyansuDhami_NightShift'
+npm.cmd start -- --scan --run-dir runs/first-pass
+```
+
+Set `NIGHTSHIFT_TIRION_PATH` to an absolute CLI path to enable repairs. Set `NIGHTSHIFT_TIRION_PROVIDER_PROFILE` and `NIGHTSHIFT_TIRION_MODEL` to override Tirion's configured model for this run. Private projects require `SONAR_READ_TOKEN`. Omega needs a writable home for its checkpoint encryption key. If necessary, set `OMEGA_HOME` to a private writable location. Keep the same key and location across restarts.
+
+The next milestones are candidate tests and SonarQube verification, draft pull requests from the workflow, scheduled execution, and the hard-crash and six-hour demonstrations.
+
+Tirion authored the TypeScript scaffold and workflow draft. Codex reviewed, refined, and verified the implementation.
